@@ -4,33 +4,22 @@ from collections import defaultdict
 import numpy as np
 
 from . import config
+from . import data
 from .data import leading_zero_samples, list_clips, read_metadata, read_wav
 
 TARGET = {"unknown": 40, "silence": 20}
 DEFAULT_TARGET = 20
 
-FRAME = 160
 EDGE_MS = 30
 CLIP_PEAK = 0.99
 QUIET_PEAK = 0.05
 
 
-def energy_db(x):
-    n = len(x) // FRAME * FRAME
-    fr = x[:n].reshape(-1, FRAME)
-    return 10 * np.log10(np.mean(fr ** 2, axis=1) + 1e-10)
-
-
 def speech_bounds(x):
-    e = energy_db(x)
-    if e.size == 0:
+    b = data.speech_bounds(x)
+    if b is None:
         return None
-    floor = np.percentile(e, 10)
-    thr = max(floor + 15, e.max() - 25)
-    active = np.flatnonzero(e > thr)
-    if active.size == 0:
-        return None
-    return active[0] * FRAME / config.SAMPLE_RATE, (active[-1] + 1) * FRAME / config.SAMPLE_RATE
+    return b[0] / float(config.SAMPLE_RATE), b[1] / float(config.SAMPLE_RATE)
 
 
 def audit_clip(item):
