@@ -32,6 +32,44 @@ def equal_error_rate(sweep):
     return (best["far"] + best["frr"]) / 2, best["threshold"]
 
 
+NON_ACTION = ("unknown", "silence")
+
+
+def per_class_metrics(cm):
+    cm = np.asarray(cm, dtype=np.float64)
+    tp = np.diag(cm)
+    support = cm.sum(axis=1)
+    predicted = cm.sum(axis=0)
+    precision = np.divide(tp, predicted, out=np.zeros_like(tp), where=predicted > 0)
+    recall = np.divide(tp, support, out=np.zeros_like(tp), where=support > 0)
+    denom = precision + recall
+    f1 = np.divide(2 * precision * recall, denom, out=np.zeros_like(tp), where=denom > 0)
+    return [{"class": c, "precision": float(p), "recall": float(r), "f1": float(f), "support": int(s)}
+            for c, p, r, f, s in zip(config.CLASSES, precision, recall, f1, support)]
+
+
+def false_activation(cm):
+    cm = np.asarray(cm, dtype=np.float64)
+    non_action = [config.CLASSES.index(c) for c in NON_ACTION]
+    action = [i for i in range(len(config.CLASSES)) if i not in non_action]
+    wake = config.CLASSES.index(config.WAKE_WORD)
+    out = {}
+    for name, rows in [("unknown", [non_action[0]]), ("silence", [non_action[1]]), ("total", non_action)]:
+        n = cm[rows].sum()
+        out["far_" + name] = float(cm[np.ix_(rows, action)].sum() / n) if n else float("nan")
+    n = cm[non_action].sum()
+    out["wake_far_nonspeech"] = float(cm[non_action, wake].sum() / n) if n else float("nan")
+    return out
+
+
+def load_confusion(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    if rows[0][1:] != config.CLASSES:
+        raise ValueError("urutan kelas di %s beda dengan config.CLASSES" % path)
+    return np.array([[int(v) for v in r[1:]] for r in rows[1:]])
+
+
 def save_confusion(cm, stem, title=None):
     config.REPORTS_DIR.mkdir(exist_ok=True)
     with open(config.REPORTS_DIR / (stem + ".csv"), "w", newline="", encoding="utf-8") as f:
