@@ -100,8 +100,9 @@ def cmvn(feat, eps=1e-8):
     return (feat - feat.mean(axis=0)) / (feat.std(axis=0) + eps)
 
 
-def mfcc(x, sr=config.SAMPLE_RATE):
+def mfcc(x, sr=config.SAMPLE_RATE, normalize=True):
     c = dct2(logmel(x, sr))
     d1 = delta(c)
     d2 = delta(d1)
-    return cmvn(np.hstack([c, d1, d2])).astype(np.float32)
+    feat = np.hstack([c, d1, d2])
+    return (cmvn(feat) if normalize else feat).astype(np.float32)
