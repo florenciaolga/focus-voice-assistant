@@ -3,7 +3,7 @@ import re
 NUMBER_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
     "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty-five": 45, "fifty": 50,
-    "sixty": 60, "ninety": 90, "a": 1, "an": 1, "half": 0.5,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "a": 1, "an": 1, "half": 0.5,
 }
 DIGIT_WORDS = {str(v): k for k, v in NUMBER_WORDS.items() if isinstance(v, int) and k not in ("a", "an")}
 
@@ -19,13 +19,13 @@ COMMAND_PATTERNS = [
     ("break", r"break"),
     ("stop", r"stop"),
 ]
-WAKE_PATTERN = r"focus|fokus|focuss?ed"
+WAKE_PATTERN = r"focuss?|fokus|focuss?ed"
 NEGATION = re.compile(r"\b(don'?t|do not|not|never)\s+(\w+\s+)?$")
 
 STUDY_PATTERN = re.compile(
-    r"\b(?:i\s+)?(?:studied|study|learned|learnt|worked on|reviewed|practiced|read)\s+(?P<subject>.+?)\s+"
-    r"for\s+(?:about\s+|around\s+)?(?P<amount>an?|half an?|[\w\-]+(?:\s+and\s+a\s+half)?)\s+"
-    r"(?P<unit>hours?|hrs?|minutes?|mins?)\b"
+    r"\b(?:i\s+)?(?:studied|study|learned|learnt|learn|worked on|work on|reviewed|review|practiced|practised|practice|practise|read)\s+(?P<subject>.+?)\s+"
+    r"for\s+(?:about\s+|around\s+)?(?P<amount>an?|half an?|[\w\-]+(?:\s+(?:one|two|three|four|five|six|seven|eight|nine))?(?:\s+and\s+a\s+half)?)\s+"
+    r"(?P<unit>hours?|hrs?|minutes?|mins?)\b(?P<half>\s+and\s+a\s+half\b)?"
 )
 
 
@@ -83,6 +83,11 @@ def _amount(word):
         return 0.5
     if word.isdigit():
         return float(word)
+    parts = re.split(r"[\s\-]+", word)
+    if len(parts) == 2 and parts[0] in NUMBER_WORDS and parts[1] in NUMBER_WORDS:
+        tens, ones = NUMBER_WORDS[parts[0]], NUMBER_WORDS[parts[1]]
+        if tens >= 20 and tens % 10 == 0 and 1 <= ones <= 9:
+            return float(tens + ones)
     return float(NUMBER_WORDS[word]) if word in NUMBER_WORDS else None
 
 
@@ -93,6 +98,8 @@ def parse_study_log(text):
     amount = _amount(m.group("amount"))
     if amount is None:
         return None
+    if m.group("half"):
+        amount += 0.5
     minutes = amount * 60 if m.group("unit").startswith("h") else amount
     subject = re.sub(r"^(the|my|some)\s+", "", m.group("subject")).strip()
     return {"subject": subject, "minutes": int(round(minutes))}
