@@ -50,7 +50,7 @@ def load_asr():
     choice = asr_choice()
     if choice in ("vosk", "hybrid"):
         from src.asr_vosk import VoskStream
-        shared("vosk", lambda: VoskStream().warmup())
+        shared("vosk_warmup", lambda: VoskStream().warmup())
     if choice in ("vosk", "none"):
         return None
     size = choice.split("-", 1)[1] if choice.startswith("whisper-") else "tiny"
@@ -68,8 +68,7 @@ def make_pipeline(mode):
     streamer = None
     if asr_choice() in ("vosk", "hybrid"):
         from src.asr_vosk import VoskStream
-        streamer = shared("vosk", lambda: VoskStream().warmup())
-        streamer.finish()
+        streamer = VoskStream()
     transcriber = (lambda audio: asr.transcribe(audio)[0]) if asr is not None else None
     return Pipeline(lambda w: model.predict_proba([w])[0], transcriber,
                     intent_parse=intent.parse, wake_detect=intent.after_wake_word, mode=mode,
