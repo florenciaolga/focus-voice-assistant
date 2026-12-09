@@ -7,9 +7,11 @@ __pycache__/
 dataset/
 sentences/*.wav
 
-models/
+models/*
+!models/model1_mfcc.pt
 reports/*.csv
 reports/*.png
+reports/experiment_audio/
 
 .DS_Store
 Thumbs.db

@@ -1,3 +1,13 @@
+---
+title: Focus Voice Assistant
+emoji: ⏱️
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Focus Voice Assistant
 
 Timer belajar yang dikontrol suara + live transcription.
