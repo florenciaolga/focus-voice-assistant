@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · Focus</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sky-100: #e6f2ff; --sky-200: #cfe6fb; --sky-300: #a9d3f5; --navy: #1c3466; --navy-2: #2b4c8c;
+    --ink: #1c2b4a; --muted: #6a7f9f; --line: #d7e7f8; --err: #d46a6a;
+    --shadow: 0 14px 34px -14px rgba(28, 52, 102, .3);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--ink);
+         padding: 24px 16px; font: 15px/1.55 "Nunito", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: radial-gradient(800px 500px at 15% 0%, #fff 0%, transparent 60%),
+                     linear-gradient(180deg, var(--sky-100), var(--sky-200)); background-attachment: fixed; }
+  .wrap { width: 100%; max-width: 380px; }
+  .mascot { display: block; width: 110px; height: 88px; margin: 0 auto 6px; animation: float 4s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-6px); } }
+  h1 { font-size: 24px; margin: 0 0 2px; text-align: center; color: var(--navy); font-weight: 800; }
+  .sub { color: var(--muted); text-align: center; margin: 0 0 18px; font-size: 14px; font-weight: 600; }
+  .card { background: rgba(255,255,255,.8); border: 1px solid #fff; border-radius: 26px; padding: 22px; box-shadow: var(--shadow);
+          backdrop-filter: blur(10px); }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 14px; background: var(--sky-100); border-radius: 999px; padding: 4px; }
+  .tabs button { border: none; background: transparent; color: var(--muted); padding: 8px; font: inherit; font-weight: 700;
+                 cursor: pointer; border-radius: 999px; transition: background .2s, color .2s; }
+  .tabs button.active { background: var(--navy); color: #fff; }
+  label { display: block; font-size: 13px; color: var(--navy-2); font-weight: 700; margin: 12px 0 5px 4px; }
+  input { width: 100%; padding: 11px 14px; border: 1.5px solid var(--line); border-radius: 14px; font: inherit;
+          background: #fff; color: var(--ink); transition: border-color .2s, box-shadow .2s; }
+  input:focus { outline: none; border-color: var(--sky-300); box-shadow: 0 0 0 4px rgba(169, 211, 245, .45); }
+  .submit { width: 100%; margin-top: 20px; padding: 12px; border: none; border-radius: 999px; background: var(--navy);
+            color: #fff; font: inherit; font-weight: 800; cursor: pointer; transition: transform .15s, background .2s; }
+  .submit:hover { background: var(--navy-2); }
+  .submit:active { transform: scale(.98); }
+  .submit:disabled { opacity: .6; cursor: wait; }
+  .msg { min-height: 20px; margin-top: 12px; font-size: 13.5px; color: var(--err); text-align: center; font-weight: 700; }
+  .hidden { display: none; }
+  @media (prefers-reduced-motion: reduce) { .mascot { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <svg class="mascot" viewBox="0 0 150 122" aria-hidden="true">
+    <ellipse cx="75" cy="114" rx="44" ry="5" fill="#1c3466" opacity=".08"/>
+    <path d="M38 100h76a26 26 0 0 0 3-51.8A36 36 0 0 0 49 45.6 27.5 27.5 0 0 0 38 100Z" fill="#fff" stroke="#a9d3f5" stroke-width="2.5"/>
+    <ellipse cx="54" cy="80" rx="7" ry="4.5" fill="#f6b9a6" opacity=".55"/><ellipse cx="98" cy="80" rx="7" ry="4.5" fill="#f6b9a6" opacity=".55"/>
+    <g stroke="#1c3466" stroke-width="3" stroke-linecap="round" fill="none"><path d="M57 74l5-5 5 5"/><path d="M85 74l5-5 5 5"/><path d="M69 81q7 8 14 0" fill="#1c3466"/></g>
+  </svg>
+  <h1>Focus</h1>
+  <p class="sub">a study timer that listens to you ☁️</p>
+  <div class="card">
+    <div class="tabs">
+      <button id="t-login" class="active" type="button">Log in</button>
+      <button id="t-register" type="button">Sign up</button>
+    </div>
+    <form id="form" novalidate>
+      <div id="name-field" class="hidden">
+        <label for="name">Name</label>
+        <input id="name" name="name" autocomplete="name" maxlength="60">
+      </div>
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button id="submit" class="submit" type="submit">Log in</button>
+      <div id="msg" class="msg" role="alert"></div>
+    </form>
+  </div>
+</div>
+<script>
+  let mode = "login";
+  const $ = (id) => document.getElementById(id);
+
+  function setMode(m) {
+    mode = m;
+    $("t-login").classList.toggle("active", m === "login");
+    $("t-register").classList.toggle("active", m === "register");
+    $("name-field").classList.toggle("hidden", m === "login");
+    $("submit").textContent = m === "login" ? "Log in" : "Sign up";
+    $("password").autocomplete = m === "login" ? "current-password" : "new-password";
+    $("password").placeholder = m === "login" ? "" : "at least 6 characters";
+    $("msg").textContent = "";
+    (m === "register" ? $("name") : $("email")).focus();
+  }
+  $("t-login").onclick = () => setMode("login");
+  $("t-register").onclick = () => setMode("register");
+
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { email: $("email").value.trim(), password: $("password").value };
+    if (mode === "register") body.name = $("name").value.trim();
+    if (mode === "register" && !body.name) return ($("msg").textContent = "Name is required");
+    if (!body.email || !body.password) return ($("msg").textContent = "Email and password are required");
+    $("submit").disabled = true;
+    $("msg").textContent = "";
+    try {
+      const res = await fetch("/api/" + mode, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (res.ok) { location.href = "/"; return; }
+      const data = await res.json().catch(() => ({}));
+      $("msg").textContent = typeof data.detail === "string" ? data.detail : "Something went wrong, please check your input";
+      if (res.status === 409) setTimeout(() => { setMode("login"); $("msg").textContent = data.detail; }, 0);
+    } catch (err) {
+      $("msg").textContent = "Can't reach the server";
+    } finally {
+      $("submit").disabled = false;
+    }
+  };
+</script>
+</body>
+</html>

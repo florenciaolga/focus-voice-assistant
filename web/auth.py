@@ -1,0 +1,92 @@
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
+
+from web import db
+
+COOKIE = "focus_session"
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MIN_PASSWORD = 6
+
+router = APIRouter(prefix="/api")
+
+
+class RegisterIn(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+def current_user(request: Request):
+    user = db.user_for_token(request.cookies.get(COOKIE))
+    if user is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    return user
+
+
+def _login(response, user):
+    token = db.create_session(user["id"])
+    response.set_cookie(COOKIE, token, max_age=db.SESSION_DAYS * 86400, httponly=True, samesite="lax")
+    return user
+
+
+@router.post("/register")
+def register(body: RegisterIn, response: Response):
+    name, email = body.name.strip(), body.email.strip()
+    if not name:
+        raise HTTPException(400, "Name is required")
+    if len(name) > 60:
+        raise HTTPException(400, "Name must be at most 60 characters")
+    if not EMAIL_RE.match(email):
+        raise HTTPException(400, "Invalid email format")
+    if len(body.password) < MIN_PASSWORD:
+        raise HTTPException(400, "Password must be at least %d characters" % MIN_PASSWORD)
+    try:
+        user = db.create_user(name, email, body.password)
+    except db.EmailTaken:
+        raise HTTPException(409, "Email is already registered, please log in")
+    return _login(response, user)
+
+
+@router.post("/login")
+def login(body: LoginIn, response: Response):
+    user = db.authenticate(body.email, body.password)
+    if user is None:
+        raise HTTPException(401, "Wrong email or password")
+    return _login(response, user)
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response):
+    db.delete_session(request.cookies.get(COOKIE))
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
+
+
+@router.get("/me")
+def me(user=Depends(current_user)):
+    return user
+
+
+@router.get("/study")
+def study_list(user=Depends(current_user)):
+    return db.list_study(user["id"])
+
+
+@router.delete("/study/{entry_id}")
+def study_delete(entry_id: int, user=Depends(current_user)):
+    if not db.delete_study(user["id"], entry_id):
+        raise HTTPException(404, "Entry not found")
+    return {"ok": True}
+
+
+@router.delete("/study")
+def study_clear(user=Depends(current_user)):
+    db.clear_study(user["id"])
+    return {"ok": True}
