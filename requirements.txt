@@ -12,3 +12,5 @@ faster-whisper
 
 fastapi
 uvicorn[standard]
+
+vosk

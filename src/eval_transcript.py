@@ -1,5 +1,6 @@
 import argparse
 import csv
+import time
 
 import numpy as np
 from sklearn.metrics import confusion_matrix
@@ -20,8 +21,30 @@ def text_to_label(text):
     return "unknown"
 
 
+class VoskASR:
+    """Adapter Vosk dengan antarmuka sama seperti ASR: transcribe(audio) -> (teks, ms)."""
+
+    def __init__(self):
+        from .asr_vosk import VoskStream
+        self.stream = VoskStream()
+
+    def warmup(self):
+        self.stream.warmup()
+        return self
+
+    def transcribe(self, audio):
+        t0 = time.perf_counter()
+        self.stream.feed(audio)
+        text = self.stream.finish()
+        return text, (time.perf_counter() - t0) * 1000.0
+
+
+def engine_name(size):
+    return "vosk" if size == "vosk" else "whisper_%s" % size
+
+
 def run(size):
-    asr = ASR(size).warmup()
+    asr = (VoskASR() if size == "vosk" else ASR(size)).warmup()
     items = [it for it in data.list_clips() if it["label"] in config.CLASSES]
     rows = []
     for k, it in enumerate(items, 1):
@@ -37,15 +60,17 @@ def report(size, rows):
     y = np.array([config.CLASSES.index(r["label"]) for r in rows])
     p = np.array([config.CLASSES.index(r["pred"]) for r in rows])
     lat = np.array([r["latency_ms"] for r in rows])
-    print("\nWhisper %s -> intent parser" % size)
+    name = engine_name(size)
+    title = "Vosk small-en" if size == "vosk" else "Whisper %s" % size
+    print("\n%s -> intent parser" % title)
     for spk in sorted({r["speaker"] for r in rows}):
         m = np.array([r["speaker"] == spk for r in rows])
         print("  %-10s akurasi %.1f%%" % (spk, 100 * np.mean(y[m] == p[m])))
     print("  %-10s akurasi %.1f%%" % ("semua", 100 * np.mean(y == p)))
     print("  latency per klip: rata-rata %.0f ms, p95 %.0f ms" % (lat.mean(), np.percentile(lat, 95)))
     cm = confusion_matrix(y, p, labels=range(len(config.CLASSES)))
-    save_confusion(cm, "cm_transcript_whisper_%s" % size, title="Whisper %s + intent parser" % size)
-    out = config.REPORTS_DIR / ("transcript_whisper_%s.csv" % size)
+    save_confusion(cm, "cm_transcript_%s" % name, title="%s + intent parser" % title)
+    out = config.REPORTS_DIR / ("transcript_%s.csv" % name)
     with open(out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
@@ -55,14 +80,15 @@ def report(size, rows):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sizes", nargs="+", default=["tiny", "base"])
+    ap.add_argument("--sizes", nargs="+", default=["tiny", "base"],
+                    help="ukuran Whisper, atau 'vosk' untuk Vosk small-en")
     ap.add_argument("--rescore", action="store_true",
                     help="pakai transcript yang sudah tersimpan, hanya hitung ulang intent parser")
     args = ap.parse_args()
     config.REPORTS_DIR.mkdir(exist_ok=True)
     for size in args.sizes:
         if args.rescore:
-            with open(config.REPORTS_DIR / ("transcript_whisper_%s.csv" % size), newline="", encoding="utf-8") as f:
+            with open(config.REPORTS_DIR / ("transcript_%s.csv" % engine_name(size)), newline="", encoding="utf-8") as f:
                 rows = list(csv.DictReader(f))
             for r in rows:
                 r["pred"] = text_to_label(r["text"])

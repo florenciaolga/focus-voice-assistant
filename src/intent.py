@@ -64,6 +64,14 @@ def has_wake_word(text):
     return re.search(r"\b(?:%s)\b" % WAKE_PATTERN, normalize(text)) is not None
 
 
+def after_wake_word(text):
+    norm = normalize(text)
+    found = list(re.finditer(r"\b(?:%s)\b" % WAKE_PATTERN, norm))
+    if not found:
+        return None
+    return norm[found[-1].end():].strip()
+
+
 def _amount(word):
     word = word.strip()
     if word in DIGIT_WORDS:

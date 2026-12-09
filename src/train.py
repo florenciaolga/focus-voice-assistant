@@ -9,10 +9,11 @@ from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from torch import nn
 
-from . import config, data
+from . import config, data, vad
 from .dataset import FEATURES, extract
 from .evaluate import equal_error_rate, save_confusion, wake_word_rates, wake_word_sweep
 from .model import Model1, SmallCNN, count_params
+from .pipeline import CONTEXT_SECONDS, center_window
 
 SEED = 0
 BATCH = 32
@@ -21,10 +22,42 @@ WEIGHT_DECAY = 1e-4
 LABEL_SMOOTHING = 0.05
 VAL_FRACTION = 0.15
 
-SHIFT_SAMPLES = int(0.1 * config.SAMPLE_RATE)
+SHIFT_SAMPLES = int(0.05 * config.SAMPLE_RATE)
+TAIL_SECONDS = (0.0, 0.3)
+EVAL_TAIL_SECONDS = 0.15
+START_JITTER_SECONDS = 0.05
+PARTIAL_FRACTION = 0.2
+PARTIAL_RANGE = (0.3, 0.6)
 GAIN_DB = (-10.0, 6.0)
 NOISE_PROB = 0.5
 SNR_DB = (5.0, 20.0)
+
+
+def speech_span(x):
+    segs = vad.detect(x)
+    if not segs:
+        return 0, len(x)
+    start = segs[0][0]
+    end = max(e for _, e in segs)
+    return int(start), int(end)
+
+
+def stream_window(x, span, rng=None):
+    sr = config.SAMPLE_RATE
+    s, e = span
+    if rng is None:
+        e = e + int(EVAL_TAIL_SECONDS * sr)
+    else:
+        e = e + int(rng.uniform(*TAIL_SECONDS) * sr)
+        s = s + int(rng.uniform(-START_JITTER_SECONDS, START_JITTER_SECONDS) * sr)
+    s, e = max(0, s), min(len(x), max(e, s + 1))
+    return center_window(x[s:e][-int(CONTEXT_SECONDS * sr):])
+
+
+def partial_window(x, span, rng):
+    s, e = span
+    cut = s + int((e - s) * rng.uniform(*PARTIAL_RANGE))
+    return center_window(x[s:max(cut, s + 1)])
 
 
 def load_audio():
@@ -32,10 +65,11 @@ def load_audio():
     if not items:
         raise SystemExit("Tidak ada klip di %s" % config.DATASET_DIR)
     raw = [data.load_clip(it["path"]) for it in items]
-    audio = np.stack([data.fix_length(x) for x in raw])
+    spans = [speech_span(x) for x in raw]
+    audio = np.stack([stream_window(x, sp) for x, sp in zip(raw, spans)])
     y = np.array([config.CLASSES.index(it["label"]) for it in items])
     speakers = np.array([it["speaker"] for it in items])
-    return audio, raw, y, speakers
+    return audio, raw, spans, y, speakers
 
 
 def noise_pool(raw, y, idx):
@@ -81,14 +115,27 @@ def predict_proba(net, X):
     return torch.softmax(net(X), dim=1).numpy()
 
 
-def train_one(audio, raw, y, tr_idx, kind, epochs, use_augment, seed=SEED, verbose=True):
+def augmented_batch(raw, spans, y, fit_idx, rng, pool):
+    unknown = config.CLASSES.index("unknown")
+    no_partial = {config.CLASSES.index("unknown"), config.CLASSES.index("silence")}
+    audios = [augment(stream_window(raw[i], spans[i], rng), rng, pool) for i in fit_idx]
+    labels = list(y[fit_idx])
+    cands = [i for i in fit_idx if y[i] not in no_partial]
+    n_partial = int(PARTIAL_FRACTION * len(fit_idx))
+    for i in rng.choice(cands, size=min(n_partial, len(cands)), replace=False):
+        audios.append(augment(partial_window(raw[i], spans[i], rng), rng, pool))
+        labels.append(unknown)
+    return audios, np.array(labels)
+
+
+def train_one(audio, raw, spans, y, tr_idx, kind, epochs, use_augment, seed=SEED, verbose=True):
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
     fit_idx, val_idx = train_test_split(tr_idx, test_size=VAL_FRACTION, stratify=y[tr_idx], random_state=seed)
     pool = noise_pool(raw, y, fit_idx) if use_augment else []
     X_val = featurize(audio[val_idx], kind)
     y_val = y[val_idx]
-    y_fit = torch.from_numpy(y[fit_idx])
+    y_clean = torch.from_numpy(y[fit_idx])
     X_clean = None if use_augment else featurize(audio[fit_idx], kind)
 
     net = SmallCNN()
@@ -99,11 +146,12 @@ def train_one(audio, raw, y, tr_idx, kind, epochs, use_augment, seed=SEED, verbo
     best = (-1.0, None, 0)
     for epoch in range(1, epochs + 1):
         if use_augment:
-            X_fit = featurize([augment(audio[i], rng, pool) for i in fit_idx], kind)
+            batch_audio, batch_y = augmented_batch(raw, spans, y, fit_idx, rng, pool)
+            X_fit, y_fit = featurize(batch_audio, kind), torch.from_numpy(batch_y)
         else:
-            X_fit = X_clean
+            X_fit, y_fit = X_clean, y_clean
         net.train()
-        order = torch.from_numpy(rng.permutation(len(fit_idx)))
+        order = torch.from_numpy(rng.permutation(len(y_fit)))
         total = 0.0
         for b in range(0, len(order), BATCH):
             batch = order[b:b + BATCH]
@@ -117,7 +165,7 @@ def train_one(audio, raw, y, tr_idx, kind, epochs, use_augment, seed=SEED, verbo
         if val_acc >= best[0]:
             best = (val_acc, copy.deepcopy(net.state_dict()), epoch)
         if verbose and (epoch % 10 == 0 or epoch == 1):
-            print("    epoch %3d  loss %.3f  val %.1f%%" % (epoch, total / len(fit_idx), 100 * val_acc))
+            print("    epoch %3d  loss %.3f  val %.1f%%" % (epoch, total / len(y_fit), 100 * val_acc))
     net.load_state_dict(best[1])
     return net.eval(), best[0], best[2]
 
@@ -134,7 +182,7 @@ def evaluate_fold(net, audio, y, te_idx, kind):
     }
 
 
-def run_protocol(protocol, audio, raw, y, speakers, kind, epochs, use_augment):
+def run_protocol(protocol, audio, raw, spans, y, speakers, kind, epochs, use_augment):
     if protocol == "loso":
         folds = [("test=" + s, np.flatnonzero(speakers != s), np.flatnonzero(speakers == s))
                  for s in np.unique(speakers)]
@@ -146,7 +194,7 @@ def run_protocol(protocol, audio, raw, y, speakers, kind, epochs, use_augment):
     for name, tr, te in folds:
         t0 = time.time()
         print("  [%s %s %s]" % (kind, protocol, name))
-        net, val_acc, best_epoch = train_one(audio, raw, y, tr, kind, epochs, use_augment)
+        net, val_acc, best_epoch = train_one(audio, raw, spans, y, tr, kind, epochs, use_augment)
         probs, pred, row = evaluate_fold(net, audio, y, te, kind)
         row.update({"protocol": protocol, "fold": name, "val_acc": val_acc, "best_epoch": best_epoch,
                     "seconds": round(time.time() - t0, 1)})
@@ -168,9 +216,9 @@ def write_csv(path, rows, cols):
         w.writerows(rows)
 
 
-def train_final(audio, raw, y, kind, epochs, use_augment):
+def train_final(audio, raw, spans, y, kind, epochs, use_augment):
     print("  [%s final, semua speaker]" % kind)
-    net, val_acc, best_epoch = train_one(audio, raw, y, np.arange(len(y)), kind, epochs, use_augment)
+    net, val_acc, best_epoch = train_one(audio, raw, spans, y, np.arange(len(y)), kind, epochs, use_augment)
     config.MODELS_DIR.mkdir(exist_ok=True)
     path = config.MODELS_DIR / ("model1_%s.pt" % kind)
     Model1(net, kind).save(path)
@@ -189,7 +237,7 @@ def main():
     use_augment = not args.no_augment
     tag = "aug" if use_augment else "noaug"
 
-    audio, raw, y, speakers = load_audio()
+    audio, raw, spans, y, speakers = load_audio()
     print("data: %d klip, %d speaker | CNN %d parameter | augmentasi: %s" % (
         len(y), len(np.unique(speakers)), count_params(SmallCNN()), "ya" if use_augment else "tidak"))
 
@@ -197,7 +245,7 @@ def main():
     for kind in args.features:
         if not args.skip_eval:
             for protocol in args.protocols:
-                rows, y_true, y_pred, probs = run_protocol(protocol, audio, raw, y, speakers, kind,
+                rows, y_true, y_pred, probs = run_protocol(protocol, audio, raw, spans, y, speakers, kind,
                                                            args.epochs, use_augment)
                 accs = [r["accuracy"] for r in rows]
                 print("  %s %s rata-rata: %.1f%% (+-%.1f)\n" % (kind, protocol, 100 * np.mean(accs), 100 * np.std(accs)))
@@ -213,7 +261,7 @@ def main():
                     eer, thr = equal_error_rate(sweep)
                     print("  wake word '%s': EER %.1f%% di threshold %.2f\n" % (config.WAKE_WORD, 100 * eer, thr))
         if args.final:
-            train_final(audio, raw, y, kind, args.epochs, use_augment)
+            train_final(audio, raw, spans, y, kind, args.epochs, use_augment)
 
     if all_rows:
         out = config.REPORTS_DIR / ("cnn_results_%s.csv" % tag)

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus Voice Assistant</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #2563eb; --focus: #16a34a; --break: #d97706; --paused: #6b7280; --listen: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1218; --card: #171b23; --text: #e8eaee; --muted: #9aa3b2; --line: #2a303b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+          background: var(--card); border: 1px solid var(--line); font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--focus); }
+  .dot.listen { background: var(--listen); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .timer { text-align: center; padding: 36px 16px; margin: 20px 0; }
+  .timer .mode { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .timer .clock { font-size: clamp(64px, 16vw, 140px); font-weight: 700; font-variant-numeric: tabular-nums;
+                  line-height: 1.05; margin: 6px 0; }
+  .timer.focus .clock { color: var(--focus); }
+  .timer.break .clock { color: var(--break); }
+  .timer.paused .clock { color: var(--paused); }
+  .timer .meta { color: var(--muted); }
+  .hint { margin-top: 14px; font-size: 14px; }
+  .hint b { color: var(--text); }
+  .listenbar { height: 4px; background: var(--line); border-radius: 4px; margin: 14px auto 0; max-width: 320px;
+               overflow: hidden; visibility: hidden; }
+  .listenbar.show { visibility: visible; }
+  .listenbar div { height: 100%; background: var(--listen); width: 100%; transition: width .25s linear; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  .scroll { height: 220px; overflow-y: auto; }
+  .line { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .partial { color: var(--muted); font-style: italic; }
+  .log .src { color: var(--muted); font-size: 12px; }
+  .log .t { color: var(--muted); font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 16px 0; color: var(--muted); }
+  .seg button { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 6px 12px;
+                cursor: pointer; font: inherit; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; border-left: none; }
+  .seg button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .meter { width: 120px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .meter div { height: 100%; width: 0; background: var(--focus); }
+  #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center;
+             justify-content: center; z-index: 10; cursor: pointer; }
+  #overlay .card { max-width: 380px; text-align: center; }
+  .err { color: var(--listen); }
+  .study { margin-top: 16px; }
+  .study .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .study .total { font-size: 14px; color: var(--muted); }
+  .study .total b { color: var(--text); font-size: 18px; }
+  .study .hint2 { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .study .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .study .cols { grid-template-columns: 1fr; } }
+  .subj { display: grid; grid-template-columns: minmax(70px, 140px) 1fr auto; gap: 8px; align-items: center;
+          font-size: 14px; padding: 3px 0; }
+  .subj .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subj .b { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .subj .b div { height: 100%; background: var(--focus); }
+  .subj .m { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .entry { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .entry .x, .linkbtn { border: none; background: none; color: var(--muted); cursor: pointer; font: inherit; padding: 0 4px; }
+  .entry .x:hover, .linkbtn:hover { color: var(--listen); }
+  .empty { color: var(--muted); font-size: 14px; }
+  header .right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .user { font-size: 14px; color: var(--muted); }
+  .user b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Focus Voice Assistant</h1>
+    <div class="right">
+      <span class="pill"><span id="dot" class="dot"></span><span id="status">Menyambungkan…</span></span>
+      <span class="user"><b id="user-name">…</b> <button id="logout" class="linkbtn">Keluar</button></span>
+    </div>
+  </header>
+
+  <section id="timer" class="card timer stopped">
+    <div id="mode" class="mode">Berhenti</div>
+    <div id="clock" class="clock">--:--</div>
+    <div id="meta" class="meta">Total fokus 00:00 · 0 break</div>
+    <div class="hint" id="hint">Ucapkan <b>"focus"</b>, lalu command: <b>start</b>, <b>pause</b>, <b>continue</b>,
+      <b>break</b>, <b>take a break</b>, <b>stop</b>, <b>end session</b>, <b>status</b>, <b>how much time</b>,
+      <b>add five minutes</b></div>
+    <div id="listenbar" class="listenbar"><div></div></div>
+  </section>
+
+  <div class="controls">
+    <span>Transcript:</span>
+    <span class="seg"><button id="m-always" class="active">Selalu</button><button id="m-wake">Setelah "focus"</button></span>
+    <span>Mic</span><span class="meter"><div id="level"></div></span>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Live transcript</h2>
+      <div id="transcript" class="scroll"></div>
+    </section>
+    <section class="card">
+      <h2>Log aksi</h2>
+      <div id="log" class="scroll log"></div>
+    </section>
+  </div>
+
+  <section class="card study">
+    <div class="head">
+      <h2>Catatan belajar</h2>
+      <span class="total">Total <b id="study-total">0 menit</b>
+        <button id="study-clear" class="linkbtn" title="Hapus semua catatan">hapus semua</button></span>
+    </div>
+    <p class="hint2">Ucapkan misalnya <b>"I studied math for two hours"</b> atau <b>"I reviewed my notes for thirty minutes"</b>.
+      Tersimpan di akunmu, jadi tetap ada walaupun login dari browser lain.</p>
+    <div class="cols">
+      <div><h2>Per pelajaran</h2><div id="study-subjects"></div></div>
+      <div><h2>Riwayat</h2><div id="study-list" class="scroll log" style="height:160px"></div></div>
+    </div>
+  </section>
+
+</main>
+
+<div id="overlay"><div class="card"><h2 style="color:inherit">Klik di mana saja untuk mulai mendengarkan</h2>
+  <p class="meta">Browser butuh satu klik sebelum mikrofon boleh aktif. Setelah ini aplikasi langsung mendengarkan.</p></div></div>
+
+<script src="/static/app.js?v=4"></script>
+</body>
+</html>
