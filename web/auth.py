@@ -1,15 +1,3 @@
-"""API akun (register / login / logout) dan catatan belajar per pengguna.
-
-    POST   /api/register      {name, email, password}  -> buat akun + langsung login
-    POST   /api/login         {email, password}
-    POST   /api/logout
-    GET    /api/me            pengguna yang sedang login (401 kalau belum)
-    GET    /api/study         daftar catatan belajar milik pengguna
-    DELETE /api/study/{id}    hapus satu catatan
-    DELETE /api/study         hapus semua catatan
-
-Login disimpan sebagai cookie HttpOnly "focus_session".
-"""
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response

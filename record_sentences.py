@@ -1,11 +1,3 @@
-"""Rekam kalimat untuk evaluasi WER.
-
-    python record_sentences.py
-
-Tekan Enter untuk mulai merekam, Enter lagi untuk berhenti. Hasilnya
-sentences/speakerXX_sNN.wav (16 kHz mono int16). Kalimat yang sudah direkam dilewati,
-jadi script bisa dihentikan dan dilanjutkan kapan saja.
-"""
 import csv
 import queue
 from pathlib import Path

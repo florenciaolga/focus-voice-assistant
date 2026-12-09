@@ -64,7 +64,6 @@ function showFinal(text) {
   trim(box);
 }
 
-// ---- Akun ----
 async function api(path, options) {
   const res = await fetch(path, options);
   if (res.status === 401) { location.href = "/login"; throw new Error("Belum login"); }
@@ -83,7 +82,6 @@ $("logout").onclick = async () => {
   location.href = "/login";
 };
 
-// ---- Catatan belajar (disimpan di database server, per pengguna) ----
 let study = [];
 
 async function loadStudy() {

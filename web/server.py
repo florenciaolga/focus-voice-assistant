@@ -1,16 +1,3 @@
-"""Server web Focus Voice Assistant (FastAPI + WebSocket).
-
-Jalankan dari folder project:
-    .venv\\Scripts\\python -m web.server
-lalu buka http://127.0.0.1:8000 di Chrome/Edge, login / daftar, dan izinkan mikrofon.
-
-Akun dan catatan belajar disimpan di SQLite (data/focus.db), lihat web/db.py dan web/auth.py.
-
-Browser mengirim audio PCM int16 mono 16 kHz (potongan ~100 ms) lewat /ws.
-Server membalas JSON:
-    {"type": "state", ...}                 status + timer, tiap ~250 ms
-    {"type": "wake" | "command" | ...}     event dari pipeline (+ "result" untuk command)
-"""
 import argparse
 import asyncio
 import os
@@ -38,7 +25,6 @@ app.include_router(auth.router)
 
 @app.middleware("http")
 async def no_cache(request, call_next):
-    # Supaya perubahan HTML/JS langsung terlihat setelah refresh, tanpa cache browser.
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-cache"
     return response

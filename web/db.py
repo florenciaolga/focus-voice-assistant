@@ -1,14 +1,3 @@
-"""Database SQLite untuk akun pengguna dan catatan belajar.
-
-File database: data/focus.db (bisa diganti lewat env FOCUS_DB). Tabel dibuat otomatis.
-
-    users       id, name, email (unik), password_hash, created_at
-    sessions    token_hash, user_id, expires_at      (login disimpan sebagai cookie)
-    study_logs  id, user_id, subject, minutes, text, created_at
-
-Password tidak pernah disimpan apa adanya: yang disimpan hash PBKDF2-SHA256 dengan salt acak.
-Token sesi juga hanya disimpan hash-nya.
-"""
 import hashlib
 import hmac
 import os
@@ -58,7 +47,6 @@ def db_path():
 
 @contextmanager
 def connect():
-    """Koneksi singkat: commit kalau berhasil, rollback kalau error, lalu selalu ditutup."""
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path))
@@ -74,8 +62,6 @@ def connect():
     finally:
         conn.close()
 
-
-# ---- password & token ----
 
 def hash_password(password, salt=None, iterations=PBKDF2_ITERATIONS):
     salt = salt or secrets.token_bytes(16)
@@ -100,8 +86,6 @@ def _user_dict(row):
     return None if row is None else {"id": row["id"], "name": row["name"], "email": row["email"]}
 
 
-# ---- users ----
-
 def normalize_email(email):
     return email.strip().lower()
 
@@ -121,12 +105,10 @@ def authenticate(email, password):
     with connect() as conn:
         row = conn.execute("SELECT * FROM users WHERE email = ?", (normalize_email(email),)).fetchone()
     if row is None:
-        hash_password(password)  # waktu respons sama, supaya tidak ketahuan email mana yang terdaftar
+        hash_password(password)
         return None
     return _user_dict(row) if verify_password(password, row["password_hash"]) else None
 
-
-# ---- sessions ----
 
 def create_session(user_id):
     token = secrets.token_urlsafe(32)
@@ -152,8 +134,6 @@ def delete_session(token):
         with connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
 
-
-# ---- catatan belajar ----
 
 def _entry_dict(row):
     return {"id": row["id"], "subject": row["subject"], "minutes": row["minutes"],

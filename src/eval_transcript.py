@@ -22,7 +22,6 @@ def text_to_label(text):
 
 
 class VoskASR:
-    """Adapter Vosk dengan antarmuka sama seperti ASR: transcribe(audio) -> (teks, ms)."""
 
     def __init__(self):
         from .asr_vosk import VoskStream

@@ -1,17 +1,3 @@
-"""Evaluasi WER transcription pada kalimat rekaman sendiri (sentences/).
-
-    python -m src.eval_wer                         # whisper tiny, whisper base, vosk
-    python -m src.eval_wer --systems vosk tiny
-    python -m src.eval_wer --rescore               # hitung ulang dari reports/wer_detail.csv
-
-Teks dinormalisasi dulu sebelum dibandingkan (huruf kecil, tanda baca dibuang, angka
-"25" -> "twenty five", "forty-five" -> "forty five"), supaya Whisper yang menulis angka
-tidak dihukum dibanding Vosk yang menulis kata.
-
-Hasil:
-    reports/wer_detail.csv    satu baris per (sistem, file)
-    reports/wer_summary.csv   WER per sistem x speaker / kategori, plus S/D/I
-"""
 import argparse
 import csv
 import re
@@ -53,7 +39,6 @@ def normalize(text):
 
 
 def align(ref, hyp):
-    """Jarak Levenshtein tingkat kata -> (substitusi, deletion, insertion)."""
     n, m = len(ref), len(hyp)
     d = np.zeros((n + 1, m + 1), dtype=int)
     d[:, 0] = np.arange(n + 1)
@@ -109,7 +94,6 @@ def make_asr(name):
 
 
 def first_partial_delay(audio):
-    """Detik dari awal ucapan (VAD) sampai Vosk streaming memberi teks sementara pertama."""
     from .asr_vosk import VoskStream
     segs = vad.detect(audio)
     onset = segs[0][0] if segs else 0

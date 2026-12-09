@@ -1,9 +1,3 @@
-"""Transcription streaming dengan Vosk (pretrained, offline).
-
-    stream = VoskStream()            # memuat model dari models/vosk-model-small-en-us-0.15
-    partial = stream.feed(audio)     # float32 16 kHz -> teks sementara (str) atau None kalau tidak berubah
-    final = stream.finish()          # teks final ucapan ini, recognizer siap untuk ucapan berikutnya
-"""
 import json
 
 import numpy as np
@@ -26,7 +20,7 @@ def load_model(path=DEFAULT_MODEL):
 
 def available(path=DEFAULT_MODEL):
     try:
-        import vosk  # noqa: F401
+        import vosk
     except ImportError:
         return False
     return (path / "am").exists() or (path / "conf").exists()
