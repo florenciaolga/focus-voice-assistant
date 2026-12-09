@@ -210,6 +210,7 @@ $("logout").onclick = async () => {
 };
 
 let study = [];
+let statsRange = 7;
 
 async function loadStudy() {
   study = await api("/api/study");
@@ -258,7 +259,53 @@ function renderStudy() {
     };
     lbox.prepend(row);
   });
+  renderStats();
 }
+
+function statsDateKey(date) {
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function renderStats() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(start.getDate() - statsRange + 1);
+  const entries = study.filter((e) => new Date(e.time) >= start);
+  const total = entries.reduce((sum, e) => sum + Number(e.minutes || 0), 0);
+  $("stats-hours").textContent = `${(total / 60).toFixed(1)}h`;
+
+  const byDay = {};
+  for (let i = 0; i < statsRange; i++) { const d = new Date(start); d.setDate(start.getDate() + i); byDay[statsDateKey(d)] = 0; }
+  entries.forEach((e) => { const key = statsDateKey(e.time); if (key in byDay) byDay[key] += Number(e.minutes || 0); });
+  const days = Object.entries(byDay);
+  const maxDay = Math.max(1, ...days.map(([, value]) => value));
+  const activeDays = days.filter(([, value]) => value > 0);
+  const bestDay = days.reduce((best, current) => current[1] > best[1] ? current : best, ["", 0]);
+  const average = activeDays.length ? total / activeDays.length : 0;
+  $("stats-average").textContent = fmtMinutes(average);
+  $("stats-active").textContent = `${activeDays.length} / ${statsRange}`;
+  $("stats-best").textContent = bestDay[1] ? fmtMinutes(bestDay[1]) : "—";
+  $("stats-best-sub").textContent = bestDay[1] ? new Date(`${bestDay[0]}T12:00:00`).toLocaleDateString("en", { weekday: "long", day: "numeric", month: "short" }) : "No study data yet";
+  let streak = 0;
+  for (let i = days.length - 1; i >= 0 && days[i][1] > 0; i--) streak++;
+  $("stats-streak").textContent = `${streak} day${streak === 1 ? "" : "s"}`;
+  $("stats-chart").innerHTML = days.map(([key, value]) => {
+    const d = new Date(`${key}T12:00:00`);
+    const label = statsRange <= 7 ? d.toLocaleDateString("en", { weekday: "short" }) : `${d.getDate()}/${d.getMonth() + 1}`;
+    return `<div class="bar-col" title="${d.toLocaleDateString()} · ${fmtMinutes(value)}"><span class="bar-value">${value ? fmtMinutes(value) : ""}</span><div class="bar" style="height:${Math.max(3, 135 * value / maxDay)}px"></div><span class="bar-label">${label}</span></div>`;
+  }).join("");
+
+}
+
+document.querySelectorAll(".stats-filter button").forEach((button) => {
+  button.onclick = () => {
+    statsRange = Number(button.dataset.range);
+    document.querySelectorAll(".stats-filter button").forEach((b) => b.classList.toggle("active", b === button));
+    renderStats();
+  };
+});
 
 function addStudy(entry) {
   if (!entry || !entry.minutes) return;
